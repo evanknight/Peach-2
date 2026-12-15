@@ -1,0 +1,13 @@
+.data/
+dist/
+.env*
+.vercel/
+node_modules/
+.DS_Store
+*.key
+*.pem
+*.log
+*.local
+social.json*
+invites*.txt
+credentials*.json

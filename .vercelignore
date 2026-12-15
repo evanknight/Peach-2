@@ -1,0 +1,14 @@
+.data/
+.env*
+dist/
+checks/
+*.test.js
+invite.js
+server.js
+*.key
+*.pem
+*.log
+*.local
+social.json*
+invites*.txt
+credentials*.json
