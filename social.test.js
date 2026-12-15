@@ -105,10 +105,15 @@ test('stale tabs cannot post as a different account and sessions expire',async t
 })
 test('Vercel handler uses secure cookies and retries a conflicting Upstash write',async t=>{
  const {default:social}=await import('./api/social.js')
+ const original=process.env
+ t.after(()=>{process.env=original})
+ process.env={KV_REST_API_URL:'https://kv.invalid',KV_REST_API_TOKEN:'test-only'}
  const invite=randomBytes(24).toString('hex')
  let value=JSON.stringify({...empty(),sessions:[],accounts:[],invites:[createHash('sha256').update(invite).digest('hex')]})
  let attempts=0
  t.mock.method(globalThis,'fetch',async(url,options)=>{
+  assert.equal(url,'https://kv.invalid')
+  assert.equal(options.headers.Authorization,'Bearer test-only')
   const [op,keyOrLua,count,key,old,next]=JSON.parse(options.body)
   if(op==='GET')return Response.json({result:value})
   assert.equal(op,'EVAL')
@@ -127,4 +132,32 @@ test('Vercel handler uses secure cookies and retries a conflicting Upstash write
  assert.match(headers['Set-Cookie'],/; Secure/)
  assert.equal(data.users[0].name,'Tester A')
  assert.equal(JSON.parse(value).invites.length,0)
+})
+test('Redis uses complete pairs only and preserves explicit Upstash configuration',async t=>{
+ const {default:social}=await import('./api/social.js')
+ const original=process.env
+ t.after(()=>{process.env=original})
+ const calls=[]
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  calls.push([url,options.headers.Authorization])
+  return Response.json({result:null})
+ })
+ const req={method:'POST',headers:{'x-peach':'1'},body:{action:'state'}}
+ const res={setHeader(){},end(){}}
+ process.env={UPSTASH_REDIS_REST_URL:'https://original.invalid',KV_REST_API_TOKEN:'kv-test'}
+ await social(req,res)
+ assert.equal(res.statusCode,503)
+ assert.equal(calls.length,0)
+ process.env.KV_REST_API_URL='https://kv.invalid'
+ await social(req,res)
+ process.env.UPSTASH_REDIS_REST_TOKEN='original-test'
+ await social(req,res)
+ delete process.env.KV_REST_API_URL
+ delete process.env.KV_REST_API_TOKEN
+ await social(req,res)
+ assert.deepEqual(calls,[
+  ['https://kv.invalid','Bearer kv-test'],
+  ['https://original.invalid','Bearer original-test'],
+  ['https://original.invalid','Bearer original-test']
+ ])
 })

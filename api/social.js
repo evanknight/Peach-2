@@ -3,9 +3,14 @@ import {randomBytes,createHash} from 'node:crypto'
 import {empty,person,change,check,view} from '../public/model.js'
 const random=()=>randomBytes(32).toString('hex')
 const digest=s=>createHash('sha256').update(s).digest('hex')
-const env=process.env
 async function redis(...args){
- const res=await fetch(env.UPSTASH_REDIS_REST_URL,{method:'POST',headers:{Authorization:'Bearer '+env.UPSTASH_REDIS_REST_TOKEN,'Content-Type':'application/json'},body:JSON.stringify(args)})
+ // Keep credentials paired with their endpoint. Prefer the original configuration.
+ const env=process.env
+ const legacy=env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN
+ const url=legacy?env.UPSTASH_REDIS_REST_URL:env.KV_REST_API_URL
+ const token=legacy?env.UPSTASH_REDIS_REST_TOKEN:env.KV_REST_API_TOKEN
+ if(!url || !token)throw Error('Storage unavailable')
+ const res=await fetch(url,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(args)})
  const data=await res.json()
  if(!res.ok||data.error)throw Error('Storage unavailable')
  return data.result
